@@ -1,0 +1,105 @@
+import logging
+from threading import Lock
+from typing import Any
+
+import numpy as np
+
+logger = logging.getLogger(__name__)
+
+_MIN_AUDIO_SAMPLES = 1600
+
+
+class Transcriber:
+    def __init__(
+        self,
+        model_name: str,
+        language: str = "auto",
+        compute_type: str = "int8",
+    ) -> None:
+        self.model_name = model_name
+        self.language = language
+        self.compute_type = compute_type
+        self._model: Any | None = None
+        self._model_lock = Lock()
+
+    def _get_model(self) -> Any:
+        if self._model is not None:
+            return self._model
+
+        with self._model_lock:
+            if self._model is not None:
+                return self._model
+
+            logger.info(
+                "Loading faster-whisper model '%s' on CPU with compute_type '%s'. This may take a while...",
+                self.model_name,
+                self.compute_type,
+            )
+
+            try:
+                from faster_whisper import WhisperModel
+            except Exception as exc:
+                raise RuntimeError(
+                    "Failed to import faster-whisper. Ensure the package is installed."
+                ) from exc
+
+            try:
+                self._model = WhisperModel(
+                    self.model_name,
+                    device="cpu",
+                    compute_type=self.compute_type,
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Failed to load faster-whisper model '{self.model_name}' with compute_type "
+                    f"'{self.compute_type}': {exc}"
+                ) from exc
+
+            logger.info("Loaded faster-whisper model '%s'.", self.model_name)
+
+        return self._model
+
+    def transcribe(self, audio: np.ndarray) -> str:
+        audio_array = self._prepare_audio(audio)
+        if audio_array.size < _MIN_AUDIO_SAMPLES:
+            return ""
+
+        model = self._get_model()
+        language = None if self.language == "auto" else self.language
+
+        try:
+            segments, _ = model.transcribe(
+                audio_array,
+                language=language,
+                vad_filter=True,
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to transcribe audio with model '{self.model_name}': {exc}"
+            ) from exc
+
+        text = " ".join(
+            segment.text.strip()
+            for segment in segments
+            if getattr(segment, "text", "").strip()
+        ).strip()
+
+        return text
+
+    @staticmethod
+    def _prepare_audio(audio: np.ndarray) -> np.ndarray:
+        audio_array = np.asarray(audio, dtype=np.float32)
+        if audio_array.size == 0:
+            return np.empty(0, dtype=np.float32)
+
+        audio_array = np.squeeze(audio_array)
+        if audio_array.ndim != 1:
+            raise ValueError("Audio must be a 1D mono numpy array.")
+
+        if not np.any(np.isfinite(audio_array)):
+            return np.empty(0, dtype=np.float32)
+
+        return np.ascontiguousarray(audio_array)
+
+
+__all__ = ["Transcriber"]
