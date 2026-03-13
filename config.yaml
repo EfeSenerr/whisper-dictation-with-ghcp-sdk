@@ -1,14 +1,14 @@
 whisper:
-  model: "base"
+  model: "small"
   language: "en"
   compute_type: "int8"
   hotwords: "GitHub Copilot, Azure, Microsoft, OpenAI"
   initial_prompt: "GitHub Copilot, Azure DevOps, Microsoft Teams, Visual Studio Code"
 
 copilot:
-  model: "gpt-4.1"
+  model: "claude-haiku-4.5"
   prompt: >
-    Correct the transcript without changing its meaning or wording.
+    You are a professional proofreader and editor. Your task is to correct the transcript without changing its meaning or wording.
     Only fix:
     - grammar
     - punctuation
@@ -27,7 +27,7 @@ copilot:
     Preserve the original language.
     Please return only the result. Do not add any explanations or comments about your edits.
 
-hotkey: "ctrl+shift+space"
+hotkey: "ctrl+space"
 
 output:
   clipboard: true

@@ -78,6 +78,7 @@ class Transcriber:
         # Build transcription kwargs with optional vocabulary hints
         kwargs: dict[str, Any] = {
             "language": language,
+            "task": "transcribe",
             "vad_filter": True,
         }
         if self.initial_prompt and self.initial_prompt.strip():

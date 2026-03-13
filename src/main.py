@@ -274,6 +274,9 @@ class WhisperDictationApp:
         logger.info("Settings saved to config.yaml.")
 
         # Live-update components that can change at runtime
+        old_model = self.transcriber.model_name
+        old_compute = self.transcriber.compute_type
+
         self.cleaner.model = config.copilot.model
         self.cleaner.prompt = config.copilot.prompt
         self.transcriber.model_name = config.whisper.model
@@ -281,12 +284,19 @@ class WhisperDictationApp:
         self.transcriber.compute_type = config.whisper.compute_type
         self.transcriber.hotwords = config.whisper.hotwords
         self.transcriber.initial_prompt = config.whisper.initial_prompt
-        # Force model reload on next transcription if model changed
-        self.transcriber._model = None
+
+        # Only reload the heavy model if model name or compute type changed
+        if config.whisper.model != old_model or config.whisper.compute_type != old_compute:
+            self.transcriber._model = None
+            logger.info("Whisper model will reload on next transcription (model or compute type changed).")
 
         self.output_handler.clipboard = config.output.clipboard
         self.output_handler.auto_type = config.output.auto_type
         self.output_handler.notification = config.output.notification
+
+        # Update the active settings display in the GUI
+        if self._gui:
+            self._gui.update_active_settings(config)
 
     # --- State management ---
 

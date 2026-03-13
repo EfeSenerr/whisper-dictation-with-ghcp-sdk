@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3"]
-LANGUAGES = ["en", "de", "fr", "es", "it", "nl", "pt", "ja", "zh", "ko", "auto"]
+LANGUAGES = ["en", "de", "tr", "auto"]
 COMPUTE_TYPES = ["int8", "float16", "float32"]
 
 
@@ -74,6 +74,18 @@ class WhisperDictationGUI:
         self._build_settings_tab()
         self._build_transcriptions_tab()
         self._build_log_tab()
+
+        # Active settings banner (shows what's currently in effect)
+        self._active_frame = ttk.LabelFrame(self.root, text=" Active Settings ", padding=6)
+        self._active_frame.pack(fill=tk.X, padx=8, pady=(0, 4))
+
+        self._active_label = ttk.Label(
+            self._active_frame,
+            text=self._format_active_settings(self.config),
+            font=("Consolas", 9),
+            foreground="#1a73e8",
+        )
+        self._active_label.pack(fill=tk.X)
 
         # Status bar
         self._status_frame = ttk.Frame(self.root)
@@ -326,6 +338,32 @@ class WhisperDictationGUI:
 
     def _update_status(self, state: str, color: str) -> None:
         self._status_label.configure(text=f"● {state}", foreground=color)
+
+    # --- Active settings ---
+
+    @staticmethod
+    def _format_active_settings(config) -> str:
+        parts = [
+            f"🎙 Whisper: {config.whisper.model}",
+            f"🌐 Lang: {config.whisper.language}",
+            f"🤖 Copilot: {config.copilot.model}",
+        ]
+        if config.whisper.hotwords:
+            words = config.whisper.hotwords
+            if len(words) > 40:
+                words = words[:37] + "..."
+            parts.append(f"📝 Hotwords: {words}")
+        return "   │   ".join(parts)
+
+    def update_active_settings(self, config) -> None:
+        """Refresh the active-settings banner after a save."""
+        try:
+            self.root.after(0, self._do_update_active, config)
+        except Exception:
+            pass
+
+    def _do_update_active(self, config) -> None:
+        self._active_label.configure(text=self._format_active_settings(config))
 
     # --- Config helpers ---
 

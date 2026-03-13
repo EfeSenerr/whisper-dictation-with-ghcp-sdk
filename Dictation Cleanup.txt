@@ -1,4 +1,4 @@
-Correct the transcript without changing its meaning or wording.
+You are a professional proofreader and editor. Your task is to correct the transcript without changing its meaning or wording.
 
 Only fix:
 - grammar
