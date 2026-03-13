@@ -147,6 +147,28 @@ class WhisperDictationGUI:
         ).grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
         row += 1
 
+        ttk.Label(frame, text="Hotwords:").grid(row=row, column=0, sticky="nw", pady=4)
+        self._hotwords_var = tk.StringVar(value=self.config.whisper.hotwords)
+        hw_entry = ttk.Entry(frame, textvariable=self._hotwords_var, width=50)
+        hw_entry.grid(row=row, column=1, sticky="ew", pady=4, padx=(8, 0))
+        row += 1
+        ttk.Label(
+            frame, text="Comma-separated words to boost (e.g. GitHub Copilot, Azure)", foreground="gray"
+        ).grid(row=row, column=1, sticky="w", padx=(8, 0))
+        row += 1
+
+        ttk.Label(frame, text="Initial Prompt:").grid(row=row, column=0, sticky="nw", pady=4)
+        self._initial_prompt_text = tk.Text(frame, width=50, height=3, wrap=tk.WORD)
+        self._initial_prompt_text.insert("1.0", self.config.whisper.initial_prompt)
+        self._initial_prompt_text.grid(row=row, column=1, sticky="ew", pady=4, padx=(8, 0))
+        row += 1
+        ttk.Label(
+            frame,
+            text="Context phrases to guide transcription (e.g. brand names, technical terms)",
+            foreground="gray",
+        ).grid(row=row, column=1, sticky="w", padx=(8, 0))
+        row += 1
+
         ttk.Separator(frame, orient="horizontal").grid(
             row=row, column=0, columnspan=2, sticky="ew", pady=12
         )
@@ -317,6 +339,8 @@ class WhisperDictationGUI:
         self.config.whisper.model = self._whisper_model_var.get()
         self.config.whisper.language = self._language_var.get()
         self.config.whisper.compute_type = self._compute_type_var.get()
+        self.config.whisper.hotwords = self._hotwords_var.get().strip()
+        self.config.whisper.initial_prompt = self._initial_prompt_text.get("1.0", tk.END).strip()
         self.config.copilot.model = self._copilot_model_var.get()
         self.config.copilot.prompt = self._prompt_text.get("1.0", tk.END).strip()
         self.config.hotkey = self._hotkey_var.get().strip()

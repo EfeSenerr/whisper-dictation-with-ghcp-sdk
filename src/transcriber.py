@@ -15,10 +15,14 @@ class Transcriber:
         model_name: str,
         language: str = "auto",
         compute_type: str = "int8",
+        hotwords: str = "",
+        initial_prompt: str = "",
     ) -> None:
         self.model_name = model_name
         self.language = language
         self.compute_type = compute_type
+        self.hotwords = hotwords
+        self.initial_prompt = initial_prompt
         self._model: Any | None = None
         self._model_lock = Lock()
 
@@ -59,6 +63,10 @@ class Transcriber:
 
         return self._model
 
+    def preload_model(self) -> None:
+        """Pre-load the model (call from a background thread at startup)."""
+        self._get_model()
+
     def transcribe(self, audio: np.ndarray) -> str:
         audio_array = self._prepare_audio(audio)
         if audio_array.size < _MIN_AUDIO_SAMPLES:
@@ -67,12 +75,18 @@ class Transcriber:
         model = self._get_model()
         language = None if self.language == "auto" else self.language
 
+        # Build transcription kwargs with optional vocabulary hints
+        kwargs: dict[str, Any] = {
+            "language": language,
+            "vad_filter": True,
+        }
+        if self.initial_prompt and self.initial_prompt.strip():
+            kwargs["initial_prompt"] = self.initial_prompt.strip()
+        if self.hotwords and self.hotwords.strip():
+            kwargs["hotwords"] = self.hotwords.strip()
+
         try:
-            segments, _ = model.transcribe(
-                audio_array,
-                language=language,
-                vad_filter=True,
-            )
+            segments, _ = model.transcribe(audio_array, **kwargs)
         except Exception as exc:
             raise RuntimeError(
                 f"Failed to transcribe audio with model '{self.model_name}': {exc}"

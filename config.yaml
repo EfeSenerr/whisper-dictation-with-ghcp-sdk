@@ -1,16 +1,31 @@
 whisper:
-  model: "tiny"
+  model: "base"
   language: "en"
   compute_type: "int8"
+  hotwords: "GitHub Copilot, Azure, Microsoft, OpenAI"
+  initial_prompt: "GitHub Copilot, Azure DevOps, Microsoft Teams, Visual Studio Code"
 
 copilot:
   model: "gpt-4.1"
   prompt: >
-    You are a professional proofreader and editor. Your task is to rewrite
-    this dictation in a more professional format which can be used in a
-    business/IT setting. Please return only the result. Do not add any
-    explanations or comments about your edits. Keep it short and direct,
-    but use overall a friendly tone.
+    Correct the transcript without changing its meaning or wording.
+    Only fix:
+    - grammar
+    - punctuation
+    - obvious transcription errors
+
+    Remove only clear speech fillers (e.g., "um", "uh") and false starts.
+
+    Do NOT:
+    - rephrase sentences
+    - change wording or tone
+    - summarize or shorten the text
+    - add any new information
+    - translate the text
+
+    Keep all technical terms exactly as they appear.
+    Preserve the original language.
+    Please return only the result. Do not add any explanations or comments about your edits.
 
 hotkey: "ctrl+shift+space"
 

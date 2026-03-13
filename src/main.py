@@ -80,6 +80,8 @@ class WhisperDictationApp:
             model_name=config.whisper.model,
             language=config.whisper.language,
             compute_type=config.whisper.compute_type,
+            hotwords=config.whisper.hotwords,
+            initial_prompt=config.whisper.initial_prompt,
         )
         self.cleaner = LLMCleaner(
             model=config.copilot.model,
@@ -99,6 +101,7 @@ class WhisperDictationApp:
         self._start_async_loop()
         self._start_copilot_client()
         self._register_hotkey()
+        self._preload_whisper_model()
 
         # Build tkinter GUI on the main thread
         self._root = tk.Tk()
@@ -276,7 +279,9 @@ class WhisperDictationApp:
         self.transcriber.model_name = config.whisper.model
         self.transcriber.language = config.whisper.language
         self.transcriber.compute_type = config.whisper.compute_type
-        # Force model reload on next transcription
+        self.transcriber.hotwords = config.whisper.hotwords
+        self.transcriber.initial_prompt = config.whisper.initial_prompt
+        # Force model reload on next transcription if model changed
         self.transcriber._model = None
 
         self.output_handler.clipboard = config.output.clipboard
@@ -313,6 +318,17 @@ class WhisperDictationApp:
         thread.start()
 
     # --- Async loop ---
+
+    def _preload_whisper_model(self) -> None:
+        """Pre-load the Whisper model in a background thread so first transcription is fast."""
+        def _do_preload():
+            try:
+                self.transcriber.preload_model()
+            except Exception:
+                logger.warning("Failed to preload Whisper model; will load on first use.")
+
+        thread = threading.Thread(target=_do_preload, name="whisper-preload", daemon=True)
+        thread.start()
 
     def _start_async_loop(self) -> None:
         self._async_loop = asyncio.new_event_loop()

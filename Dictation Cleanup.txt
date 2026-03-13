@@ -1,0 +1,19 @@
+Correct the transcript without changing its meaning or wording.
+
+Only fix:
+- grammar
+- punctuation
+- obvious transcription errors
+
+Remove only clear speech fillers (e.g., "um", "uh") and false starts.
+
+Do NOT:
+- rephrase sentences
+- change wording or tone
+- summarize or shorten the text
+- add any new information
+- translate the text
+
+Keep all technical terms exactly as they appear.
+Preserve the original language.
+Please return only the result. Do not add any explanations or comments about your edits.

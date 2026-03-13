@@ -16,6 +16,8 @@ class WhisperConfig:
     model: str = "large-v3"
     language: str = "en"
     compute_type: str = "int8"
+    hotwords: str = ""
+    initial_prompt: str = ""
 
 
 @dataclass(slots=True)
@@ -63,6 +65,11 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
             compute_type=_get_str(
                 whisper_data.get("compute_type"),
                 DEFAULT_CONFIG.whisper.compute_type,
+            ),
+            hotwords=_get_str(whisper_data.get("hotwords"), DEFAULT_CONFIG.whisper.hotwords),
+            initial_prompt=_get_str(
+                whisper_data.get("initial_prompt"),
+                DEFAULT_CONFIG.whisper.initial_prompt,
             ),
         ),
         copilot=CopilotConfig(
