@@ -13,6 +13,7 @@ except ImportError:
 
 class LLMCleaner:
     START_TIMEOUT_SECONDS = 15
+    LIST_MODELS_TIMEOUT_SECONDS = 15
     CLEANUP_TIMEOUT_SECONDS = 45
     STOP_TIMEOUT_SECONDS = 10
 
@@ -20,6 +21,7 @@ class LLMCleaner:
         self.model = model
         self.prompt = prompt
         self._client: Optional[Any] = None
+        self._cached_models: Optional[list[str]] = None
         self._lifecycle_lock = asyncio.Lock()
 
     async def start(self) -> None:
@@ -46,6 +48,39 @@ class LLMCleaner:
                 return
 
             self._client = client
+
+    async def list_models(self) -> list[str]:
+        if self._cached_models is not None:
+            return self._cached_models
+
+        fallback_models = ["gpt-4.1", "gpt-4"]
+
+        if self._client is None:
+            await self.start()
+
+        client = self._client
+        if client is None:
+            self._cached_models = fallback_models
+            return self._cached_models
+
+        try:
+            models = await asyncio.wait_for(
+                client.list_models(),
+                timeout=self.LIST_MODELS_TIMEOUT_SECONDS,
+            )
+            self._cached_models = sorted(
+                str(model.id)
+                for model in models
+                if getattr(model, "id", None)
+            )
+        except asyncio.TimeoutError:
+            logger.warning("Timed out while listing Copilot models; using fallback models.")
+            self._cached_models = fallback_models
+        except Exception:
+            logger.exception("Failed to list Copilot models; using fallback models.")
+            self._cached_models = fallback_models
+
+        return self._cached_models
 
     async def cleanup(self, raw_text: str) -> str:
         if not raw_text:

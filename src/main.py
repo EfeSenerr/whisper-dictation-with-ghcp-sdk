@@ -7,6 +7,7 @@ import logging
 import signal
 import sys
 import threading
+import tkinter as tk
 from enum import Enum
 from typing import Optional
 
@@ -15,7 +16,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from pystray import Icon, Menu, MenuItem
 
-from config import AppConfig, load_config
+from config import AppConfig, load_config, save_config
+from gui import WhisperDictationGUI
+from history import TranscriptionHistory
 from llm_cleanup import LLMCleaner
 from output import OutputHandler
 from recorder import start_recording, stop_recording, RecorderError
@@ -35,25 +38,25 @@ class AppState(Enum):
     PROCESSING = "processing"
 
 
-# Icon colors per state
 _COLORS = {
-    AppState.IDLE: "#22c55e",       # green
-    AppState.RECORDING: "#ef4444",  # red
-    AppState.PROCESSING: "#eab308", # yellow
+    AppState.IDLE: "#22c55e",
+    AppState.RECORDING: "#ef4444",
+    AppState.PROCESSING: "#eab308",
+}
+
+_STATUS_TEXT = {
+    AppState.IDLE: ("Idle", "green"),
+    AppState.RECORDING: ("Recording...", "red"),
+    AppState.PROCESSING: ("Processing...", "#d97706"),
 }
 
 
 def _make_icon(state: AppState) -> Image.Image:
-    """Generate a 64x64 circle icon for the given state."""
     size = 64
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     margin = 4
-    draw.ellipse(
-        [margin, margin, size - margin, size - margin],
-        fill=_COLORS[state],
-    )
-    # Inner microphone-like shape (simple vertical bar + circle)
+    draw.ellipse([margin, margin, size - margin, size - margin], fill=_COLORS[state])
     cx, cy = size // 2, size // 2
     draw.ellipse([cx - 6, cy - 14, cx + 6, cy + 2], fill="white")
     draw.rectangle([cx - 3, cy + 2, cx + 3, cy + 10], fill="white")
@@ -67,9 +70,12 @@ class WhisperDictationApp:
         self.config = config
         self.state = AppState.IDLE
         self._icon: Optional[Icon] = None
+        self._gui: Optional[WhisperDictationGUI] = None
+        self._root: Optional[tk.Tk] = None
         self._hotkey_pressed = False
 
-        # Components
+        self.history = TranscriptionHistory(max_entries=50)
+
         self.transcriber = Transcriber(
             model_name=config.whisper.model,
             language=config.whisper.language,
@@ -85,53 +91,79 @@ class WhisperDictationApp:
             notification=config.output.notification,
         )
 
-        # Async event loop for Copilot SDK (runs in a dedicated thread)
         self._async_loop: Optional[asyncio.AbstractEventLoop] = None
         self._async_thread: Optional[threading.Thread] = None
 
     def run(self) -> None:
-        """Start the app — blocks until quit."""
+        """Start the app — tkinter on main thread, pystray in background."""
         self._start_async_loop()
         self._start_copilot_client()
         self._register_hotkey()
 
-        self._icon = Icon(
-            name="whisper-dictation",
-            icon=_make_icon(AppState.IDLE),
-            title="Whisper Dictation (Idle)",
-            menu=Menu(
-                MenuItem("Whisper Dictation", None, enabled=False),
-                Menu.SEPARATOR,
-                MenuItem(
-                    f"Model: {self.config.whisper.model}",
-                    None,
-                    enabled=False,
-                ),
-                MenuItem(
-                    f"Hotkey: {self.config.hotkey}",
-                    None,
-                    enabled=False,
-                ),
-                Menu.SEPARATOR,
-                MenuItem("Quit", self._on_quit),
-            ),
+        # Build tkinter GUI on the main thread
+        self._root = tk.Tk()
+
+        self._gui = WhisperDictationGUI(
+            root=self._root,
+            config=self.config,
+            history=self.history,
+            on_save_config=self._handle_save_config,
+            on_quit=self._shutdown,
+            on_minimize_to_tray=self._minimize_to_tray,
         )
 
-        # Wire pystray's built-in notification to the output handler
+        # Wire pystray notification through the output handler
+        # (will be set once the tray icon is created)
+        self._start_tray_icon()
+
         self.output_handler.set_notifier(
-            lambda message, title: self._icon.notify(message, title)
+            lambda message, title: self._icon.notify(message, title) if self._icon else None
         )
 
-        logger.info(
-            "Whisper Dictation running. Hold '%s' to dictate. Right-click tray icon to quit. Ctrl+C to exit.",
-            self.config.hotkey,
-        )
+        # Fetch Copilot models in background
+        self._fetch_copilot_models()
 
-        # Allow Ctrl+C to stop the app from the terminal
         signal.signal(signal.SIGINT, self._signal_handler)
         signal.signal(signal.SIGTERM, self._signal_handler)
 
-        self._icon.run()
+        logger.info(
+            "Whisper Dictation running. Hold '%s' to dictate.",
+            self.config.hotkey,
+        )
+
+        # tkinter mainloop on main thread
+        self._root.mainloop()
+
+    # --- Tray icon (runs in background thread) ---
+
+    def _start_tray_icon(self) -> None:
+        self._icon = Icon(
+            name="whisper-dictation",
+            icon=_make_icon(AppState.IDLE),
+            title="Whisper Dictation",
+            menu=Menu(
+                MenuItem("Open Window", self._tray_show_window, default=True),
+                Menu.SEPARATOR,
+                MenuItem("Quit", self._tray_quit),
+            ),
+        )
+
+        tray_thread = threading.Thread(
+            target=self._icon.run, name="tray-icon", daemon=True
+        )
+        tray_thread.start()
+
+    def _tray_show_window(self, icon: Icon, item: MenuItem) -> None:
+        if self._root and self._gui:
+            self._root.after(0, self._gui.show)
+
+    def _tray_quit(self, icon: Icon, item: MenuItem) -> None:
+        logger.info("Quit from tray.")
+        self._shutdown()
+
+    def _minimize_to_tray(self) -> None:
+        if self._gui:
+            self._gui.hide()
 
     # --- Hotkey handling ---
 
@@ -149,15 +181,14 @@ class WhisperDictationApp:
         logger.info("Registered hotkey: %s", self.config.hotkey)
 
     def _check_modifiers(self) -> bool:
-        """Check that all modifier keys in the hotkey combo are held."""
         parts = self.config.hotkey.lower().split("+")
-        modifiers = parts[:-1]  # everything except the last key
+        modifiers = parts[:-1]
         for mod in modifiers:
-            if mod == "ctrl" and not (keyboard.is_pressed("ctrl")):
+            if mod == "ctrl" and not keyboard.is_pressed("ctrl"):
                 return False
-            if mod == "shift" and not (keyboard.is_pressed("shift")):
+            if mod == "shift" and not keyboard.is_pressed("shift"):
                 return False
-            if mod == "alt" and not (keyboard.is_pressed("alt")):
+            if mod == "alt" and not keyboard.is_pressed("alt"):
                 return False
         return True
 
@@ -183,28 +214,21 @@ class WhisperDictationApp:
     def _on_hotkey_release(self, event: keyboard.KeyboardEvent) -> None:
         if not self._hotkey_pressed:
             return
-
         self._hotkey_pressed = False
-
         if self.state != AppState.RECORDING:
             return
 
         self._set_state(AppState.PROCESSING)
 
-        # Process in a background thread
         thread = threading.Thread(
-            target=self._process_recording,
-            name="whisper-process",
-            daemon=True,
+            target=self._process_recording, name="whisper-process", daemon=True
         )
         thread.start()
 
     # --- Pipeline ---
 
     def _process_recording(self) -> None:
-        """Stop recording → transcribe → cleanup → output."""
         try:
-            # 1. Stop recording
             audio = stop_recording()
             if audio.size == 0:
                 logger.info("No audio captured.")
@@ -214,7 +238,6 @@ class WhisperDictationApp:
             duration = audio.size / 16000
             logger.info("Recorded %.1f seconds of audio.", duration)
 
-            # 2. Transcribe
             logger.info("Transcribing...")
             raw_text = self.transcriber.transcribe(audio)
             if not raw_text.strip():
@@ -224,16 +247,16 @@ class WhisperDictationApp:
 
             logger.info("Raw transcription: %s", raw_text)
 
-            # 3. LLM Cleanup (async — submit to the async loop)
             logger.info("Cleaning up with Copilot...")
             future = asyncio.run_coroutine_threadsafe(
-                self.cleaner.cleanup(raw_text),
-                self._async_loop,
+                self.cleaner.cleanup(raw_text), self._async_loop
             )
             cleaned_text = future.result(timeout=60)
             logger.info("Cleaned text: %s", cleaned_text)
 
-            # 4. Output
+            # Store in history
+            self.history.add(raw_text, cleaned_text)
+
             self.output_handler.deliver(cleaned_text)
 
         except Exception:
@@ -241,36 +264,66 @@ class WhisperDictationApp:
         finally:
             self._set_state(AppState.IDLE)
 
+    # --- Config save ---
+
+    def _handle_save_config(self, config: AppConfig) -> None:
+        save_config(config)
+        logger.info("Settings saved to config.yaml.")
+
+        # Live-update components that can change at runtime
+        self.cleaner.model = config.copilot.model
+        self.cleaner.prompt = config.copilot.prompt
+        self.transcriber.model_name = config.whisper.model
+        self.transcriber.language = config.whisper.language
+        self.transcriber.compute_type = config.whisper.compute_type
+        # Force model reload on next transcription
+        self.transcriber._model = None
+
+        self.output_handler.clipboard = config.output.clipboard
+        self.output_handler.auto_type = config.output.auto_type
+        self.output_handler.notification = config.output.notification
+
     # --- State management ---
 
     def _set_state(self, state: AppState) -> None:
         self.state = state
         if self._icon is not None:
-            titles = {
-                AppState.IDLE: "Whisper Dictation (Idle)",
-                AppState.RECORDING: "Whisper Dictation (Recording...)",
-                AppState.PROCESSING: "Whisper Dictation (Processing...)",
-            }
             self._icon.icon = _make_icon(state)
-            self._icon.title = titles.get(state, "Whisper Dictation")
+            self._icon.title = f"Whisper Dictation ({state.value.title()})"
+        if self._gui:
+            text, color = _STATUS_TEXT.get(state, ("Idle", "green"))
+            self._gui.set_status(text, color)
 
-    # --- Async loop for Copilot SDK ---
+    # --- Copilot models fetch ---
+
+    def _fetch_copilot_models(self) -> None:
+        def _do_fetch():
+            try:
+                future = asyncio.run_coroutine_threadsafe(
+                    self.cleaner.list_models(), self._async_loop
+                )
+                models = future.result(timeout=20)
+                if models and self._gui and self._root:
+                    self._root.after(0, self._gui.update_copilot_models, models)
+                    logger.info("Fetched %d Copilot models.", len(models))
+            except Exception:
+                logger.warning("Could not fetch Copilot models; using defaults.")
+
+        thread = threading.Thread(target=_do_fetch, name="fetch-models", daemon=True)
+        thread.start()
+
+    # --- Async loop ---
 
     def _start_async_loop(self) -> None:
-        """Start a background thread running an asyncio event loop."""
         self._async_loop = asyncio.new_event_loop()
         self._async_thread = threading.Thread(
-            target=self._async_loop.run_forever,
-            name="async-loop",
-            daemon=True,
+            target=self._async_loop.run_forever, name="async-loop", daemon=True
         )
         self._async_thread.start()
 
     def _start_copilot_client(self) -> None:
-        """Initialize the Copilot client (async, submitted to the loop)."""
         future = asyncio.run_coroutine_threadsafe(
-            self.cleaner.start(),
-            self._async_loop,
+            self.cleaner.start(), self._async_loop
         )
         try:
             future.result(timeout=20)
@@ -278,35 +331,36 @@ class WhisperDictationApp:
         except Exception:
             logger.warning("Copilot client failed to start; cleanup will fall back to raw text.")
 
-    # --- Quit ---
+    # --- Shutdown ---
 
     def _signal_handler(self, signum: int, frame) -> None:
-        """Handle Ctrl+C / SIGTERM from the terminal."""
         logger.info("Received signal %s, shutting down...", signal.Signals(signum).name)
         self._shutdown()
 
     def _shutdown(self) -> None:
         keyboard.unhook_all()
 
-        # Stop Copilot client
         if self._async_loop is not None:
             future = asyncio.run_coroutine_threadsafe(
-                self.cleaner.stop(),
-                self._async_loop,
+                self.cleaner.stop(), self._async_loop
             )
             try:
                 future.result(timeout=10)
             except Exception:
                 pass
-
             self._async_loop.call_soon_threadsafe(self._async_loop.stop)
 
         if self._icon is not None:
-            self._icon.stop()
+            try:
+                self._icon.stop()
+            except Exception:
+                pass
 
-    def _on_quit(self, icon: Icon, item: MenuItem) -> None:
-        logger.info("Shutting down...")
-        self._shutdown()
+        if self._root is not None:
+            try:
+                self._root.after(0, self._root.destroy)
+            except Exception:
+                pass
 
 
 def main() -> None:

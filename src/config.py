@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import yaml
@@ -78,6 +79,31 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
             ),
         ),
     )
+
+
+def save_config(config: AppConfig, config_path: str | Path | None = None) -> None:
+    path = Path(config_path) if config_path is not None else CONFIG_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    config_data = asdict(config)
+    temp_path: Path | None = None
+
+    try:
+        with NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=path.parent,
+            delete=False,
+            prefix=f"{path.stem}.",
+            suffix=path.suffix,
+        ) as handle:
+            temp_path = Path(handle.name)
+            yaml.dump(config_data, handle, default_flow_style=False, sort_keys=False)
+
+        temp_path.replace(path)
+    finally:
+        if temp_path is not None and temp_path.exists():
+            temp_path.unlink()
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:

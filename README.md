@@ -1,6 +1,6 @@
 # Whisper Dictation for Windows
 
-A Windows system tray app that records your voice, transcribes it locally with Whisper, cleans it up with GitHub Copilot, and delivers professional-quality text to your clipboard and active window.
+A Windows app that records your voice, transcribes it locally with Whisper, cleans it up with GitHub Copilot, and delivers professional-quality text to your clipboard and active window.
 
 **Inspired by** the Mac workflow using MacWhisper + [ghcp-sdk-oai-wrapper](https://github.com/olohmann/ghcp-sdk-oai-wrapper) — but built natively for Windows with no extra servers.
 
@@ -59,22 +59,29 @@ uv pip install -r requirements.txt
 ## Usage
 
 ```powershell
-# Make sure venv is activated
 .venv\Scripts\activate
-
-# Run the app
 python src\main.py
 ```
 
-The app starts in your system tray (look for the green circle icon near the clock).
+The app opens a **GUI window** with three tabs and a **system tray icon**.
+
+### GUI Tabs
+
+| Tab | What it shows |
+|-----|--------------|
+| **Settings** | Whisper model, Copilot model (auto-fetched), cleanup prompt, hotkey, output toggles. Save button writes to `config.yaml`. |
+| **Transcriptions** | Last 10 dictations with timestamps — raw text and cleaned text side by side. |
+| **Log** | Live application log — see recording, transcription, and cleanup in real time. |
 
 ### Controls
 
 | Action | What happens |
 |--------|-------------|
-| **Hold** `Ctrl+Shift+Space` | Start recording (icon turns red) |
+| **Hold** `Ctrl+Shift+Space` | Start recording (tray icon turns red) |
 | **Release** | Stop recording, process (icon turns yellow) |
-| Right-click tray icon → **Quit** | Exit the app |
+| **Close window (X)** | Minimizes to tray — double-click tray icon to restore |
+| **Right-click tray → Quit** | Exit the app |
+| **Ctrl+C** in terminal | Exit the app |
 
 ### Output
 
@@ -85,28 +92,36 @@ After processing, the cleaned text is:
 
 ## Configuration
 
-Edit `config.yaml` to customize:
+All settings are editable from the GUI **Settings tab**, or manually in `config.yaml`:
 
 ```yaml
 whisper:
-  model: "large-v3"          # tiny, base, small, medium, large-v3
-  language: "en"              # or "auto" for auto-detect
-  compute_type: "int8"        # int8 for CPU, float16 for GPU
+  model: "base"               # tiny, base, small, medium, large-v3
+  language: "en"               # or "auto" for auto-detect
+  compute_type: "int8"         # int8 for CPU, float16 for GPU
 
 copilot:
-  model: "gpt-4.1"           # Copilot model for cleanup
-  prompt: >                   # Customize the cleanup prompt
+  model: "gpt-4.1"            # Copilot model — dropdown auto-fetches available models
+  prompt: >                    # Customize the cleanup prompt
     You are a professional proofreader and editor...
 
-hotkey: "ctrl+shift+space"    # Change the hotkey
+hotkey: "ctrl+shift+space"     # Change the hotkey
 
 output:
-  clipboard: true             # Copy to clipboard
-  auto_type: true             # Auto-type into active window
-  notification: true          # Show toast notification
+  clipboard: true              # Copy to clipboard
+  auto_type: true              # Auto-type into active window
+  notification: true           # Show toast notification
 ```
 
-### Model Size vs Speed (CPU, no GPU)
+### Copilot Model Names
+
+The app **auto-fetches available models** from your Copilot subscription and shows them in a dropdown. Known model IDs include:
+- `gpt-4.1`, `gpt-4`
+- `claude-sonnet-4`, `claude-sonnet-4.5`
+
+Use the Settings tab to switch models without editing files.
+
+### Whisper Model Size vs Speed (CPU, no GPU)
 
 | Model | RAM | Processing time (10s audio) | Quality |
 |-------|-----|---------------------------|---------|
@@ -118,29 +133,23 @@ output:
 
 **Tip:** Start with `base` or `small` for quick dictation. Use `large-v3` when accuracy matters.
 
-## Cleanup Prompt
-
-The default prompt (from Oliver Lohmann's workflow) produces business-friendly text:
-
-> "You are a professional proofreader and editor. Your task is to rewrite this dictation in a more professional format which can be used in a business setting. Please return only the result. Do not add any explanations or comments about your edits. Keep it short and direct, but use overall a friendly tone."
-
-Customize it in `config.yaml` for your needs.
-
 ## Architecture
 
 ```
-src\main.py          — System tray app, hotkey handler, pipeline orchestration
+src\main.py          — Entry point, app orchestration, tray icon
+src\gui.py           — Tkinter GUI (settings, transcriptions, log)
 src\recorder.py      — Microphone audio capture (sounddevice)
 src\transcriber.py   — Local Whisper STT (faster-whisper)
 src\llm_cleanup.py   — Text cleanup via GitHub Copilot SDK
 src\output.py        — Clipboard + auto-type + notifications
-src\config.py        — Configuration loader
+src\config.py        — Configuration loader + saver
+src\history.py       — In-memory transcription history
 ```
 
 ## Troubleshooting
 
 - **"No default microphone"** — Check Windows sound settings, ensure a mic is set as default
-- **Slow transcription** — Switch to a smaller model (`base` or `small`) in `config.yaml`
+- **Slow transcription** — Switch to a smaller model (`base` or `small`) in Settings tab
 - **Copilot cleanup not working** — Ensure `copilot auth login` is done and your subscription is active
 - **Hotkey not working** — Try running as Administrator (keyboard library may need it)
 - **Auto-type in wrong window** — The 0.3s delay after recording gives you time to focus the right window
