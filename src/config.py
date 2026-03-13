@@ -14,7 +14,7 @@ CONFIG_PATH = PROJECT_ROOT / "config.yaml"
 @dataclass(slots=True)
 class WhisperConfig:
     model: str = "large-v3"
-    language: str = "en"
+    language: str = "auto"
     compute_type: str = "int8"
     hotwords: str = ""
     initial_prompt: str = ""

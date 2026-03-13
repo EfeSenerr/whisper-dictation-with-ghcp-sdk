@@ -1,5 +1,5 @@
 whisper:
-  model: "small"
+  model: "medium"
   language: "en"
   compute_type: "int8"
   hotwords: "GitHub Copilot, Azure, Microsoft, OpenAI"

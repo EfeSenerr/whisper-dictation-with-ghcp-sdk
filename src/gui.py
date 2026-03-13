@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3"]
-LANGUAGES = ["en", "de", "tr", "auto"]
+LANGUAGES = ["auto", "en", "de", "tr", "fr", "es", "it", "nl", "pt", "ja", "zh", "ko"]
 COMPUTE_TYPES = ["int8", "float16", "float32"]
 
 
@@ -146,6 +146,13 @@ class WhisperDictationGUI:
             width=25,
             state="readonly",
         ).grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
+        row += 1
+        ttk.Label(
+            frame,
+            text="⚠ Use 'auto' if you speak multiple languages. Setting e.g. 'en' forces English output even for other languages.",
+            foreground="#b45309",
+            wraplength=400,
+        ).grid(row=row, column=0, columnspan=2, sticky="w", padx=(8, 0))
         row += 1
 
         ttk.Label(frame, text="Compute Type:").grid(row=row, column=0, sticky="w", pady=4)

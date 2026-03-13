@@ -81,17 +81,25 @@ class Transcriber:
             "task": "transcribe",
             "vad_filter": True,
         }
+
+        # When auto-detecting language, use more segments for better accuracy
+        if language is None:
+            kwargs["language_detection_segments"] = 2
+
         if self.initial_prompt and self.initial_prompt.strip():
             kwargs["initial_prompt"] = self.initial_prompt.strip()
         if self.hotwords and self.hotwords.strip():
             kwargs["hotwords"] = self.hotwords.strip()
 
         try:
-            segments, _ = model.transcribe(audio_array, **kwargs)
+            segments, info = model.transcribe(audio_array, **kwargs)
         except Exception as exc:
             raise RuntimeError(
                 f"Failed to transcribe audio with model '{self.model_name}': {exc}"
             ) from exc
+
+        if language is None and hasattr(info, "language"):
+            logger.info("Detected language: %s (%.0f%%)", info.language, info.language_probability * 100)
 
         text = " ".join(
             segment.text.strip()
