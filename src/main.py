@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 import sys
 import threading
 from enum import Enum
@@ -122,9 +123,14 @@ class WhisperDictationApp:
         )
 
         logger.info(
-            "Whisper Dictation running. Hold '%s' to dictate. Right-click tray icon to quit.",
+            "Whisper Dictation running. Hold '%s' to dictate. Right-click tray icon to quit. Ctrl+C to exit.",
             self.config.hotkey,
         )
+
+        # Allow Ctrl+C to stop the app from the terminal
+        signal.signal(signal.SIGINT, self._signal_handler)
+        signal.signal(signal.SIGTERM, self._signal_handler)
+
         self._icon.run()
 
     # --- Hotkey handling ---
@@ -274,8 +280,12 @@ class WhisperDictationApp:
 
     # --- Quit ---
 
-    def _on_quit(self, icon: Icon, item: MenuItem) -> None:
-        logger.info("Shutting down...")
+    def _signal_handler(self, signum: int, frame) -> None:
+        """Handle Ctrl+C / SIGTERM from the terminal."""
+        logger.info("Received signal %s, shutting down...", signal.Signals(signum).name)
+        self._shutdown()
+
+    def _shutdown(self) -> None:
         keyboard.unhook_all()
 
         # Stop Copilot client
@@ -291,7 +301,12 @@ class WhisperDictationApp:
 
             self._async_loop.call_soon_threadsafe(self._async_loop.stop)
 
-        icon.stop()
+        if self._icon is not None:
+            self._icon.stop()
+
+    def _on_quit(self, icon: Icon, item: MenuItem) -> None:
+        logger.info("Shutting down...")
+        self._shutdown()
 
 
 def main() -> None:
