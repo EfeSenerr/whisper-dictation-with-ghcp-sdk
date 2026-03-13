@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 WHISPER_MODELS = ["tiny", "base", "small", "medium", "large-v3"]
-LANGUAGES = ["auto", "en", "de", "tr", "fr", "es", "it", "nl", "pt", "ja", "zh", "ko"]
+LANGUAGES = ["auto", "en", "de", "tr"]
 COMPUTE_TYPES = ["int8", "float16", "float32"]
 
 
