@@ -74,6 +74,7 @@ class Transcriber:
 
         model = self._get_model()
         language = None if self.language == "auto" else self.language
+        logger.info("Transcribing with language=%s (config=%s)", language or "auto-detect", self.language)
 
         # Build transcription kwargs with optional vocabulary hints
         kwargs: dict[str, Any] = {

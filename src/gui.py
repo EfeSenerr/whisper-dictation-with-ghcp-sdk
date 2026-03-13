@@ -128,24 +128,28 @@ class WhisperDictationGUI:
 
         ttk.Label(frame, text="Model:").grid(row=row, column=0, sticky="w", pady=4)
         self._whisper_model_var = tk.StringVar(value=self.config.whisper.model)
-        ttk.Combobox(
+        whisper_combo = ttk.Combobox(
             frame,
             textvariable=self._whisper_model_var,
             values=WHISPER_MODELS,
             width=25,
             state="readonly",
-        ).grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
+        )
+        whisper_combo.grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
+        whisper_combo.bind("<<ComboboxSelected>>", lambda e: self._auto_save())
         row += 1
 
         ttk.Label(frame, text="Language:").grid(row=row, column=0, sticky="w", pady=4)
         self._language_var = tk.StringVar(value=self.config.whisper.language)
-        ttk.Combobox(
+        lang_combo = ttk.Combobox(
             frame,
             textvariable=self._language_var,
             values=LANGUAGES,
             width=25,
             state="readonly",
-        ).grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
+        )
+        lang_combo.grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
+        lang_combo.bind("<<ComboboxSelected>>", lambda e: self._auto_save())
         row += 1
         ttk.Label(
             frame,
@@ -208,6 +212,7 @@ class WhisperDictationGUI:
             width=25,
         )
         self._copilot_model_combo.grid(row=row, column=1, sticky="w", pady=4, padx=(8, 0))
+        self._copilot_model_combo.bind("<<ComboboxSelected>>", lambda e: self._auto_save())
         row += 1
 
         ttk.Label(frame, text="Cleanup Prompt:").grid(
@@ -237,21 +242,21 @@ class WhisperDictationGUI:
         row += 1
 
         self._clipboard_var = tk.BooleanVar(value=self.config.output.clipboard)
-        ttk.Checkbutton(frame, text="Copy to Clipboard", variable=self._clipboard_var).grid(
-            row=row, column=0, columnspan=2, sticky="w", pady=2
-        )
+        ttk.Checkbutton(
+            frame, text="Copy to Clipboard", variable=self._clipboard_var, command=self._auto_save
+        ).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
         row += 1
 
         self._auto_type_var = tk.BooleanVar(value=self.config.output.auto_type)
-        ttk.Checkbutton(frame, text="Auto-type into Active Window", variable=self._auto_type_var).grid(
-            row=row, column=0, columnspan=2, sticky="w", pady=2
-        )
+        ttk.Checkbutton(
+            frame, text="Auto-type into Active Window", variable=self._auto_type_var, command=self._auto_save
+        ).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
         row += 1
 
         self._notification_var = tk.BooleanVar(value=self.config.output.notification)
-        ttk.Checkbutton(frame, text="Show Notification", variable=self._notification_var).grid(
-            row=row, column=0, columnspan=2, sticky="w", pady=2
-        )
+        ttk.Checkbutton(
+            frame, text="Show Notification", variable=self._notification_var, command=self._auto_save
+        ).grid(row=row, column=0, columnspan=2, sticky="w", pady=2)
         row += 1
 
         # Save button
@@ -379,7 +384,15 @@ class WhisperDictationGUI:
         self._copilot_models = models
         self._copilot_model_combo["values"] = models
 
+    def _auto_save(self) -> None:
+        """Auto-save when dropdowns or checkboxes change (no dialog)."""
+        self._do_save(show_dialog=False)
+
     def _save_settings(self) -> None:
+        """Manual save via the Save button (with confirmation dialog)."""
+        self._do_save(show_dialog=True)
+
+    def _do_save(self, show_dialog: bool = True) -> None:
         """Gather values from the UI and call the save callback."""
         self.config.whisper.model = self._whisper_model_var.get()
         self.config.whisper.language = self._language_var.get()
@@ -395,7 +408,8 @@ class WhisperDictationGUI:
 
         try:
             self._on_save_config(self.config)
-            messagebox.showinfo("Settings Saved", "Settings saved. Some changes take effect on next transcription.")
+            if show_dialog:
+                messagebox.showinfo("Settings Saved", "All settings saved and applied.")
         except Exception as e:
             messagebox.showerror("Error", f"Failed to save settings: {e}")
 

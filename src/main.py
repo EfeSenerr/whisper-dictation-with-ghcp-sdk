@@ -271,7 +271,6 @@ class WhisperDictationApp:
 
     def _handle_save_config(self, config: AppConfig) -> None:
         save_config(config)
-        logger.info("Settings saved to config.yaml.")
 
         # Live-update components that can change at runtime
         old_model = self.transcriber.model_name
@@ -297,6 +296,14 @@ class WhisperDictationApp:
         # Update the active settings display in the GUI
         if self._gui:
             self._gui.update_active_settings(config)
+
+        logger.info(
+            "Settings applied — whisper=%s, lang=%s, copilot=%s, hotwords=%s",
+            self.transcriber.model_name,
+            self.transcriber.language,
+            self.cleaner.model,
+            self.transcriber.hotwords[:30] if self.transcriber.hotwords else "(none)",
+        )
 
     # --- State management ---
 
