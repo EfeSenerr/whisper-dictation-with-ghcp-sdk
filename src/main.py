@@ -116,6 +116,11 @@ class WhisperDictationApp:
             ),
         )
 
+        # Wire pystray's built-in notification to the output handler
+        self.output_handler.set_notifier(
+            lambda message, title: self._icon.notify(message, title)
+        )
+
         logger.info(
             "Whisper Dictation running. Hold '%s' to dictate. Right-click tray icon to quit.",
             self.config.hotkey,

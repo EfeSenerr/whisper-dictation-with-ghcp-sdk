@@ -8,4 +8,3 @@ pyperclip>=1.9.0
 pyautogui>=0.9.54
 Pillow>=10.0.0
 PyYAML>=6.0
-plyer>=2.1.0

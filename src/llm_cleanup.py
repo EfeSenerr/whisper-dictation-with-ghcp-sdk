@@ -5,9 +5,10 @@ from typing import Any, Optional
 logger = logging.getLogger(__name__)
 
 try:
-    from copilot import CopilotClient
+    from copilot import CopilotClient, PermissionHandler
 except ImportError:
     CopilotClient = None
+    PermissionHandler = None
 
 
 class LLMCleaner:
@@ -60,8 +61,12 @@ class LLMCleaner:
         prompt = f"{self.prompt}\n\nText to clean up:\n{raw_text}"
 
         try:
+            session_config = {
+                "model": self.model,
+                "on_permission_request": PermissionHandler.approve_all,
+            }
             session = await asyncio.wait_for(
-                client.create_session({"model": self.model}),
+                client.create_session(session_config),
                 timeout=self.CLEANUP_TIMEOUT_SECONDS,
             )
             response = await asyncio.wait_for(

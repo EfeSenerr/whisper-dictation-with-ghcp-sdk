@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Callable, Optional
 
 logger = logging.getLogger(__name__)
 
 try:
     import pyautogui
-except Exception as exc:  # pragma: no cover - environment-specific import
+except Exception as exc:
     pyautogui = None
     _PYAUTOGUI_IMPORT_ERROR = exc
 else:
@@ -15,19 +16,15 @@ else:
 
 try:
     import pyperclip
-except Exception as exc:  # pragma: no cover - environment-specific import
+except Exception as exc:
     pyperclip = None
     _PYPERCLIP_IMPORT_ERROR = exc
 else:
     _PYPERCLIP_IMPORT_ERROR = None
 
-try:
-    from plyer import notification
-except Exception as exc:  # pragma: no cover - environment-specific import
-    notification = None
-    _PLYER_IMPORT_ERROR = exc
-else:
-    _PLYER_IMPORT_ERROR = None
+
+# Notification callback type: (message, title) -> None
+NotifyFn = Callable[[str, str], None]
 
 
 class OutputHandler:
@@ -40,6 +37,11 @@ class OutputHandler:
         self.clipboard = clipboard
         self.auto_type = auto_type
         self.notification = notification
+        self._notifier: Optional[NotifyFn] = None
+
+    def set_notifier(self, notifier: NotifyFn) -> None:
+        """Set a callback for notifications (e.g., pystray Icon.notify)."""
+        self._notifier = notifier
 
     def deliver(self, text: str) -> None:
         if not text:
@@ -107,12 +109,9 @@ class OutputHandler:
                     logger.exception("Failed to restore clipboard after auto-type.")
 
     def _show_notification(self, text: str) -> None:
-        if notification is None:
-            raise RuntimeError(f"plyer.notification is unavailable: {_PLYER_IMPORT_ERROR}")
+        if self._notifier is None:
+            logger.warning("No notifier set; skipping notification.")
+            return
 
-        notification.notify(
-            title="Whisper Dictation",
-            message=text,
-            app_name="Whisper Dictation",
-            timeout=5,
-        )
+        display = text if len(text) <= 200 else text[:197] + "..."
+        self._notifier(display, "Whisper Dictation")
